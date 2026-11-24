@@ -57,9 +57,6 @@ import org.breedinginsight.dao.db.tables.daos.TraitDao;
 import org.breedinginsight.dao.db.tables.pojos.ProgramEntity;
 import org.breedinginsight.dao.db.tables.pojos.TraitEntity;
 import org.breedinginsight.daos.UserDAO;
-import org.breedinginsight.daos.cache.FetchFunction;
-import org.breedinginsight.daos.cache.ProgramCache;
-import org.breedinginsight.daos.cache.ProgramCacheProvider;
 import org.breedinginsight.model.*;
 import org.breedinginsight.services.SpeciesService;
 import org.breedinginsight.utilities.Utilities;
@@ -102,14 +99,6 @@ public class TraitControllerIntegrationTest extends BrAPITest {
     @Inject
     private RedissonClient redissonClient;
 
-    @Inject
-    private ProgramCacheProvider programCacheProvider;
-
-    @MockBean(ProgramCacheProvider.class)
-    ProgramCacheProvider programCacheProvider() {
-        return mock(ProgramCacheProvider.class);
-    }
-
     private Species validSpecies;
     private List<Trait> validTraits;
     private Program validProgram;
@@ -129,23 +118,11 @@ public class TraitControllerIntegrationTest extends BrAPITest {
     @BeforeEach
     public void beforeEach() {
         fetchException = new AtomicReference<>(Optional.empty());
-        when(programCacheProvider.getProgramCache(isA(FetchFunction.class), any(Class.class))).thenAnswer((Answer<ProgramCache>) invocation -> {
-            FetchFunction fetchFunction = invocation.getArgument(0);
-            return new ProgramCache(redissonClient, uuid -> {
-                try {
-                    return fetchFunction.apply(uuid);
-                } catch (Exception e) {
-                    fetchException.set(Optional.of(e));
-                    throw e;
-                }
-            }, invocation.getArgument(1));
-        });
     }
 
     @AfterEach
     public void afterEach() {
         redissonClient.getKeys().deleteByPattern("*:trait");
-        reset(programCacheProvider);
     }
 
     @BeforeAll

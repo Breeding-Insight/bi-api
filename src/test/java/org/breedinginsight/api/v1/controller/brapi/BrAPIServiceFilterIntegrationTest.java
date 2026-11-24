@@ -41,9 +41,6 @@ import org.breedinginsight.dao.db.tables.pojos.ProgramEntity;
 import org.breedinginsight.dao.db.tables.pojos.TraitEntity;
 import org.breedinginsight.daos.ProgramDAO;
 import org.breedinginsight.daos.UserDAO;
-import org.breedinginsight.daos.cache.FetchFunction;
-import org.breedinginsight.daos.cache.ProgramCache;
-import org.breedinginsight.daos.cache.ProgramCacheProvider;
 import org.breedinginsight.daos.impl.ProgramDAOImpl;
 import org.breedinginsight.model.ProgramBrAPIEndpoints;
 import org.breedinginsight.model.User;
@@ -54,7 +51,6 @@ import org.breedinginsight.services.brapi.BrAPIProvider;
 import org.jooq.Configuration;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.*;
-import org.mockito.stubbing.Answer;
 import org.redisson.api.RedissonClient;
 
 import javax.inject.Inject;
@@ -82,13 +78,6 @@ public class BrAPIServiceFilterIntegrationTest extends DatabaseTest {
 
     @Inject
     private RedissonClient redissonClient;
-    @Inject
-    private ProgramCacheProvider programCacheProvider;
-
-    @MockBean(ProgramCacheProvider.class)
-    ProgramCacheProvider programCacheProvider() {
-        return mock(ProgramCacheProvider.class);
-    }
 
     @Inject
     private ProgramService programService;
@@ -153,18 +142,6 @@ public class BrAPIServiceFilterIntegrationTest extends DatabaseTest {
         fetchException = new AtomicReference<>(Optional.empty());
         urlCheck = new AtomicReference<>(Optional.empty());
         brAPIClient = spy(new BrAPIClient());
-
-        when(programCacheProvider.getProgramCache(isA(FetchFunction.class), any(Class.class))).thenAnswer((Answer<ProgramCache>) invocation -> {
-            FetchFunction fetchFunction = invocation.getArgument(0);
-            return new ProgramCache(redissonClient, uuid -> {
-                try {
-                    return fetchFunction.apply(uuid);
-                } catch (Exception e) {
-                    fetchException.set(Optional.of(e));
-                    throw e;
-                }
-            }, invocation.getArgument(1));
-        });
 
         doAnswer(invocation -> {
             BrAPIClient executingBrAPIClient = (BrAPIClient) invocation.getMock();
