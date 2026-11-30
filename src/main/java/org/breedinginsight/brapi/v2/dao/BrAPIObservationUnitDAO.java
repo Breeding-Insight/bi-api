@@ -74,7 +74,7 @@ public class BrAPIObservationUnitDAO {
                                    BrAPIGermplasmService germplasmService,
                                    ProgramService programService,
                                    @Property(name = "brapi.server.reference-source") String referenceSource,
-                                   @Property(name = "brapi.cache.fetch-page-size") int brapiFetchPageSize) {
+                                   @Property(name = "brapi.page-thru.page-size") int brapiFetchPageSize) {
         this.programDAO = programDAO;
         this.importDAO = importDAO;
         this.brAPIDAOUtil = brAPIDAOUtil;

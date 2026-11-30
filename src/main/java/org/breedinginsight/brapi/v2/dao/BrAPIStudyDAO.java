@@ -49,7 +49,7 @@ public class BrAPIStudyDAO {
     @Property(name = "brapi.server.reference-source")
     private String referenceSource;
 
-    @Property(name = "brapi.cache.fetch-page-size")
+    @Property(name = "brapi.page-thru.page-size")
     private int brapiMaxPageSize;
 
     private ProgramDAO programDAO;

@@ -27,7 +27,6 @@ import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.http.netty.cookies.NettyCookie;
 import io.micronaut.http.server.exceptions.InternalServerException;
-import io.micronaut.test.annotation.MockBean;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.reactivex.Flowable;
 import junit.framework.AssertionFailedError;
@@ -62,7 +61,6 @@ import org.breedinginsight.services.SpeciesService;
 import org.breedinginsight.utilities.Utilities;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.*;
-import org.mockito.stubbing.Answer;
 import org.redisson.api.RedissonClient;
 
 import javax.inject.Inject;
@@ -73,7 +71,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static io.micronaut.http.HttpRequest.*;
 import static org.breedinginsight.TestUtils.insertAndFetchTestProgram;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 
 @MicronautTest
