@@ -1257,9 +1257,6 @@ public class TraitControllerIntegrationTest extends BrAPITest {
         HttpResponse<String> createResponse = createCall.blockingFirst();
         assertEquals(HttpStatus.OK, createResponse.getStatus());
 
-        //let the cache repopulate
-        Thread.sleep(3000);
-
         List<TraitEntity> allTraits = traitDao.findAll();
 
         Flowable<HttpResponse<String>> call = client.exchange(

@@ -203,7 +203,7 @@ public class BrAPIObservationUnitDAO {
                 }).collect(Collectors.toList());
     }
 
-    // Note: does not use cache, impractical to implement all search parameters client-side.
+    // Note: impractical to implement all search parameters client-side.
     public List<BrAPIObservationUnit> getObservationUnits(Program program,
                                                           Optional<String> observationUnitId,
                                                           Optional<String> observationUnitName,
