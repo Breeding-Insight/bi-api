@@ -127,7 +127,6 @@ public class BrAPIObservationUnitController {
                                                                                                  Optional.ofNullable(studyDbId),
                                                                                                  Optional.ofNullable(germplasmDbId))
                                                                             .stream()
-                                                                            .peek(this::setDbIds)
                                                                             .collect(Collectors.toList());
 
             return HttpResponse.ok(new BrAPIObservationUnitListResponse().metadata(new BrAPIMetadata().pagination(new BrAPIIndexPagination().currentPage(0)
@@ -161,7 +160,6 @@ public class BrAPIObservationUnitController {
                 log.warn("did not find a single ou with dbId: " + observationUnitDbId);
                 return HttpResponse.notFound();
             }
-            setDbIds(ous.get(0));
             return HttpResponse.ok(new BrAPIObservationUnitSingleResponse().result(ous.get(0)));
         } catch (ApiException e) {
             log.error(Utilities.generateApiExceptionLogMessage(e), e);
@@ -217,19 +215,5 @@ public class BrAPIObservationUnitController {
                                                     @Nullable @QueryValue("observationUnitLevelRelationshipCode") String observationUnitLevelRelationshipCode,
                                                     @Nullable @QueryValue("observationUnitLevelRelationshipDbId") String observationUnitLevelRelationshipDbId) {
         return HttpResponse.notFound();
-    }
-
-    private void setDbIds(BrAPIObservationUnit ou) {
-        ou.programDbId(Utilities.getExternalReference(ou.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.PROGRAMS))
-                                   .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                                   .getReferenceID());
-        // TODO: Remove this as part of [BI-3006]
-        if (ou.getAdditionalInfo().has(BrAPIAdditionalInfoFields.GERMPLASM_UUID)) {
-            ou.setGermplasmDbId(ou.getAdditionalInfo()
-                                  .get(BrAPIAdditionalInfoFields.GERMPLASM_UUID)
-                                  .getAsString());
-        }
-
-        //TODO update locationDbId
     }
 }
