@@ -149,10 +149,7 @@ public class SampleSubmissionImport implements BrAPIImport {
                 .sampleDescription(comments);
 
         if (ou != null) {
-            brAPISample
-                    .putAdditionalInfoItem(BrAPIAdditionalInfoFields.OBS_UNIT_ID,
-                                           ou.getObservationUnitDbId())
-                    .observationUnitDbId(ou.getObservationUnitDbId());
+            brAPISample.observationUnitDbId(ou.getObservationUnitDbId());
         }
 
         return brAPISample;
