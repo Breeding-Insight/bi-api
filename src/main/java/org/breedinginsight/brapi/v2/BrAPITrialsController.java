@@ -109,7 +109,6 @@ public class BrAPITrialsController {
                     BrAPITrialListResponse brapiResponse = experimentService.searchTrials(program.get(), authorizedExperimentIds, queryParams);
 
                     List<BrAPITrial> foundTrials = brapiResponse.getResult().getData();
-                    foundTrials.forEach(this::setDbIds);
 
                     return ResponseUtils.getBrapiQueryResponse(foundTrials, brapiResponse);
                 }
@@ -118,7 +117,6 @@ public class BrAPITrialsController {
             BrAPITrialListResponse brapiResponse = experimentService.searchTrials(program.get(), queryParams);
 
             List<BrAPITrial> foundTrials = brapiResponse.getResult().getData();
-            foundTrials.forEach(this::setDbIds);
             return ResponseUtils.getBrapiQueryResponse(foundTrials, brapiResponse);
         } catch (ApiException e) {
             log.info(e.getMessage(), e);
@@ -144,7 +142,6 @@ public class BrAPITrialsController {
             }
             log.debug(logMsg);
             BrAPITrial trial = experimentService.getTrialDataByUUID(programId, trialId, stats);
-            setDbIds(trial);
             return HttpResponse.ok(new BrAPITrialSingleResponse().result(trial));
         } catch (DoesNotExistException e) {
             log.info(e.getMessage(), e);
@@ -165,14 +162,5 @@ public class BrAPITrialsController {
     public HttpResponse<?> trialsTrialDbIdPut(@PathVariable("programId") UUID programId, @PathVariable("trialDbId") String trialDbId, @Body BrAPITrial body) {
         //DO NOT IMPLEMENT - Users are only able to update trials via the DeltaBreed UI
         return HttpResponse.notFound();
-    }
-
-    // TODO: Verify that the programDbId does not need to be reset and that the BrAPI programDbId can be used instead [BI-2931]
-    private void setDbIds(BrAPITrial trial) {
-        trial.programDbId(Utilities.getExternalReference(trial.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.PROGRAMS))
-                                 .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                                 .getReferenceID());
-
-        //TODO update locationDbId
     }
 }
