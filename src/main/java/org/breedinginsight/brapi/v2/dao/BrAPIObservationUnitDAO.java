@@ -74,7 +74,7 @@ public class BrAPIObservationUnitDAO {
                                    BrAPIGermplasmService germplasmService,
                                    ProgramService programService,
                                    @Property(name = "brapi.server.reference-source") String referenceSource,
-                                   @Property(name = "brapi.cache.fetch-page-size") int brapiFetchPageSize) {
+                                   @Property(name = "brapi.page-thru.page-size") int brapiFetchPageSize) {
         this.programDAO = programDAO;
         this.importDAO = importDAO;
         this.brAPIDAOUtil = brAPIDAOUtil;
@@ -203,7 +203,7 @@ public class BrAPIObservationUnitDAO {
                 }).collect(Collectors.toList());
     }
 
-    // Note: does not use cache, impractical to implement all search parameters client-side.
+    // Note: impractical to implement all search parameters client-side.
     public List<BrAPIObservationUnit> getObservationUnits(Program program,
                                                           Optional<String> observationUnitId,
                                                           Optional<String> observationUnitName,

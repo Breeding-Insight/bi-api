@@ -77,7 +77,7 @@ public class BrAPIListService {
             itemsFromEachList.put(list.getListDbId(), listDetails.getResult().getData().get(0));
         }
         if (type == BrAPIListTypes.GERMPLASM) {
-            // Fetch one germplasm for each list from cache.
+            // Fetch one germplasm for each list.
             List<BrAPIGermplasm> germplasmRepresentatives = germplasmDAO.getGermplasmByRawName((new ArrayList<>(itemsFromEachList.values())), program.getId());
             // Build hashmap of germplasm by name.
             HashMap<String, BrAPIGermplasm> germplasmByName = new HashMap<>();

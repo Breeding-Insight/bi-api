@@ -490,7 +490,6 @@ public class SampleSubmissionService {
 
     /**
      * Deletes BrAPI plates and submission objects as well as sample submission record in bidb
-     * We do not currently cache plates or samples so don't need to worry about that
      * @param submissionId sample submission UUID to delete
      * @return result describing whether the submission was deleted or why deletion was rejected
      * @exception ApiException if a BrAPI call fails

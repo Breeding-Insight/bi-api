@@ -87,8 +87,8 @@ public class BrAPIGermplasmController {
         this.programService = programService;
     }
 
-    // NOTE: bypasses cache and makes api request directly to brapi service
-    // Needs to convert DeltaBreed UUIDs to BrAPI Service DbIds and back
+    // NOTE: Makes api request directly to BrAPI service
+    // Needs to convert DeltaBreed program UUID to BrAPI programDbId and back
     @Post("/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/search/germplasm")
     @Produces(MediaType.APPLICATION_JSON)
     @ProgramSecured(roleGroups = {ProgramSecuredRoleGroup.PROGRAM_SCOPED_ROLES})
@@ -115,8 +115,8 @@ public class BrAPIGermplasmController {
         return getObjectHttpResponse(brapiGermplasm, program.get().getKey());
     }
 
-    // NOTE: bypasses cache and makes api request directly to brapi service
-    // Needs to convert BrAPIService dbIds to DeltaBreed UUIDs
+    // NOTE: Makes api request directly to BrAPI service
+    // Needs to convert DeltaBreed program UUID to BrAPI programDbId and back
     @Get("/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/search/germplasm/{searchResultId}{?queryParams*}")
     @Produces(MediaType.APPLICATION_JSON)
     @ProgramSecured(roleGroups = {ProgramSecuredRoleGroup.PROGRAM_SCOPED_ROLES})

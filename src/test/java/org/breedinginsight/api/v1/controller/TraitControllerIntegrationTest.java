@@ -27,7 +27,6 @@ import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.http.netty.cookies.NettyCookie;
 import io.micronaut.http.server.exceptions.InternalServerException;
-import io.micronaut.test.annotation.MockBean;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.reactivex.Flowable;
 import junit.framework.AssertionFailedError;
@@ -57,15 +56,11 @@ import org.breedinginsight.dao.db.tables.daos.TraitDao;
 import org.breedinginsight.dao.db.tables.pojos.ProgramEntity;
 import org.breedinginsight.dao.db.tables.pojos.TraitEntity;
 import org.breedinginsight.daos.UserDAO;
-import org.breedinginsight.daos.cache.FetchFunction;
-import org.breedinginsight.daos.cache.ProgramCache;
-import org.breedinginsight.daos.cache.ProgramCacheProvider;
 import org.breedinginsight.model.*;
 import org.breedinginsight.services.SpeciesService;
 import org.breedinginsight.utilities.Utilities;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.*;
-import org.mockito.stubbing.Answer;
 import org.redisson.api.RedissonClient;
 
 import javax.inject.Inject;
@@ -76,7 +71,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static io.micronaut.http.HttpRequest.*;
 import static org.breedinginsight.TestUtils.insertAndFetchTestProgram;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 
 @MicronautTest
@@ -102,14 +96,6 @@ public class TraitControllerIntegrationTest extends BrAPITest {
     @Inject
     private RedissonClient redissonClient;
 
-    @Inject
-    private ProgramCacheProvider programCacheProvider;
-
-    @MockBean(ProgramCacheProvider.class)
-    ProgramCacheProvider programCacheProvider() {
-        return mock(ProgramCacheProvider.class);
-    }
-
     private Species validSpecies;
     private List<Trait> validTraits;
     private Program validProgram;
@@ -129,23 +115,11 @@ public class TraitControllerIntegrationTest extends BrAPITest {
     @BeforeEach
     public void beforeEach() {
         fetchException = new AtomicReference<>(Optional.empty());
-        when(programCacheProvider.getProgramCache(isA(FetchFunction.class), any(Class.class))).thenAnswer((Answer<ProgramCache>) invocation -> {
-            FetchFunction fetchFunction = invocation.getArgument(0);
-            return new ProgramCache(redissonClient, uuid -> {
-                try {
-                    return fetchFunction.apply(uuid);
-                } catch (Exception e) {
-                    fetchException.set(Optional.of(e));
-                    throw e;
-                }
-            }, invocation.getArgument(1));
-        });
     }
 
     @AfterEach
     public void afterEach() {
         redissonClient.getKeys().deleteByPattern("*:trait");
-        reset(programCacheProvider);
     }
 
     @BeforeAll
@@ -1282,9 +1256,6 @@ public class TraitControllerIntegrationTest extends BrAPITest {
         );
         HttpResponse<String> createResponse = createCall.blockingFirst();
         assertEquals(HttpStatus.OK, createResponse.getStatus());
-
-        //let the cache repopulate
-        Thread.sleep(3000);
 
         List<TraitEntity> allTraits = traitDao.findAll();
 

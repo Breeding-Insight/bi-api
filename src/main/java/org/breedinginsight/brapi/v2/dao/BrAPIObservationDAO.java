@@ -62,7 +62,7 @@ public class BrAPIObservationDAO {
                                BrAPIObservationUnitDAO observationUnitDAO,
                                BrAPIDAOUtil brAPIDAOUtil,
                                BrAPIEndpointProvider brAPIEndpointProvider,
-                               @Property(name = "brapi.cache.fetch-page-size")  int brapiFetchPageSize,
+                               @Property(name = "brapi.page-thru.page-size")  int brapiFetchPageSize,
                                TraitService traitService) {
         this.programDAO = programDAO;
         this.importDAO = importDAO;

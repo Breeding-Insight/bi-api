@@ -66,7 +66,7 @@ public class BrAPIDAOUtil {
                         @Property(name = "brapi.read-timeout") Duration searchTimeout,
                         @Property(name = "brapi.page-size") int pageSize,
                         @Property(name = "brapi.post-group-size") int postGroupSize,
-                        @Property(name = "brapi.cache.fetch-page-size") int brapiFetchPageSize,
+                        @Property(name = "brapi.page-thru.page-size") int brapiFetchPageSize,
                         ProgramService programService) {
         this.searchWaitTime = searchWaitTime;
         this.searchTimeout = searchTimeout;
