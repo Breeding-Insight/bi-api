@@ -81,6 +81,7 @@ import java.util.*;
 import static io.micronaut.http.HttpRequest.GET;
 import static org.breedinginsight.brapi.v2.constants.BrAPIAdditionalInfoFields.SUBMISSION_NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Slf4j
@@ -433,8 +434,8 @@ public class SampleSubmissionFileImportTest extends BrAPITest {
         assertEquals(expected.get(Columns.COMMENTS), sample.get().getSampleDescription());
 
         if(StringUtils.isNotBlank((String)expected.get(Columns.OBS_UNIT_ID))) {
-            assertTrue(sample.get().getAdditionalInfo().has(BrAPIAdditionalInfoFields.OBS_UNIT_ID));
-            assertEquals(expected.get(Columns.OBS_UNIT_ID), sample.get().getAdditionalInfo().get(BrAPIAdditionalInfoFields.OBS_UNIT_ID).getAsString());
+            assertEquals(expected.get(Columns.OBS_UNIT_ID), sample.get().getObservationUnitDbId());
+            assertFalse(sample.get().getAdditionalInfo().has("obsUnitID"));
         } else {
             assertEquals(String.valueOf(expected.get(Columns.GERMPLASM_GID)), sample.get().getAdditionalInfo().get(BrAPIAdditionalInfoFields.GID).getAsString());
         }
