@@ -120,16 +120,7 @@ public class StudyService {
 
     // TODO: used by both workflows
     public String seasonDbIdToYear(String seasonDbId, UUID programId) {
-        String year = null;
-        // TODO: add season objects to redis cache then just extract year from those
-        // removing this for now here
-        //if (this.seasonDbIdToYearCache.containsKey(seasonDbId)) { // get it from cache if possible
-        //    year = this.seasonDbIdToYearCache.get(seasonDbId);
-        //} else {
-        year = seasonDbIdToYearFromDatabase(seasonDbId, programId);
-        //    this.seasonDbIdToYearCache.put(seasonDbId, year);
-        //}
-        return year;
+        return seasonDbIdToYearFromDatabase(seasonDbId, programId);
     }
 
     // TODO: used by both workflows

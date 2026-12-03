@@ -16,7 +16,6 @@
  */
 package org.breedinginsight.brapps.importer.services.processors.experiment.create.workflow.steps;
 
-import io.micronaut.http.HttpResponse;
 import io.micronaut.http.server.exceptions.InternalServerException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.map.CaseInsensitiveMap;
@@ -186,8 +185,8 @@ public class CommitPendingImportObjectsStep {
         // Do this check here, directly before creating new trials instead of in earlier step to minimize time window of race condition
         if (!newTrials.isEmpty()) {
             try {
-                List<BrAPITrial> cachedTrials = brapiTrialDAO.getTrials(program.getId());
-                List<String> existingTrialNames = cachedTrials.stream().map(BrAPITrial::getTrialName).collect(Collectors.toList());
+                List<BrAPITrial> programTrials = brapiTrialDAO.getTrials(program.getId());
+                List<String> existingTrialNames = programTrials.stream().map(BrAPITrial::getTrialName).collect(Collectors.toList());
                 List<String> newTrialNames = newTrials.stream().map(t -> Utilities.removeProgramKey(t.getTrialName(), program.getKey())).collect(Collectors.toList());
                 log.debug("** Trials Duplicate Check: {} -> {}", existingTrialNames, newTrialNames);
                 if (newTrialNames.stream().anyMatch(existingTrialNames::contains)) {
@@ -208,9 +207,13 @@ public class CommitPendingImportObjectsStep {
             // set the DbId to the for each newly created trial
             for (BrAPITrial createdTrial : createdTrials) {
                 String createdTrialName = Utilities.removeProgramKey(createdTrial.getTrialName(), program.getKey());
+
+
                 trialByNameNoScope.get(createdTrialName)
                         .getBrAPIObject()
                         .setTrialDbId(createdTrial.getTrialDbId());
+                trialByNameNoScope.get(createdTrialName)
+                        .setId(UUID.fromString(createdTrial.getTrialDbId()));
             }
 
             List<ProgramLocation> createdLocations = new ArrayList<>(locationService.create(actingUser, program.getId(), newLocations));

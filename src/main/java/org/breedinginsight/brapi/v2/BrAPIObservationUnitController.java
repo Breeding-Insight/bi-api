@@ -127,7 +127,6 @@ public class BrAPIObservationUnitController {
                                                                                                  Optional.ofNullable(studyDbId),
                                                                                                  Optional.ofNullable(germplasmDbId))
                                                                             .stream()
-                                                                            .peek(this::setDbIds)
                                                                             .collect(Collectors.toList());
 
             return HttpResponse.ok(new BrAPIObservationUnitListResponse().metadata(new BrAPIMetadata().pagination(new BrAPIIndexPagination().currentPage(0)
@@ -149,7 +148,7 @@ public class BrAPIObservationUnitController {
     @Get("/observationunits/{observationUnitDbId}")
     @ProgramSecured(roleGroups = {ProgramSecuredRoleGroup.PROGRAM_SCOPED_ROLES})
     public HttpResponse<BrAPIObservationUnitSingleResponse> observationunitsObservationUnitDbIdGet(@PathVariable("programId") UUID programId, @PathVariable("observationUnitDbId") String observationUnitDbId) {
-        log.debug("observationunitsObservationUnitDbIdGet: fetching ou by externalReferenceId: " + observationUnitDbId);
+        log.debug("observationunitsObservationUnitDbIdGet: fetching ou by dbId: " + observationUnitDbId);
         Optional<Program> program = programService.getById(programId);
         if(program.isEmpty()) {
             log.warn("Program id: " + programId + " not found");
@@ -158,10 +157,9 @@ public class BrAPIObservationUnitController {
         try {
             List<BrAPIObservationUnit> ous = observationUnitDAO.getObservationUnitsById(List.of(observationUnitDbId), program.get());
             if(ous.size() != 1) {
-                log.warn("did not find a single ou with externalReferenceId: " + observationUnitDbId);
+                log.warn("did not find a single ou with dbId: " + observationUnitDbId);
                 return HttpResponse.notFound();
             }
-            setDbIds(ous.get(0));
             return HttpResponse.ok(new BrAPIObservationUnitSingleResponse().result(ous.get(0)));
         } catch (ApiException e) {
             log.error(Utilities.generateApiExceptionLogMessage(e), e);
@@ -217,27 +215,5 @@ public class BrAPIObservationUnitController {
                                                     @Nullable @QueryValue("observationUnitLevelRelationshipCode") String observationUnitLevelRelationshipCode,
                                                     @Nullable @QueryValue("observationUnitLevelRelationshipDbId") String observationUnitLevelRelationshipDbId) {
         return HttpResponse.notFound();
-    }
-
-    private void setDbIds(BrAPIObservationUnit ou) {
-        ou.observationUnitDbId(Utilities.getExternalReference(ou.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.OBSERVATION_UNITS))
-                              .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                              .getReferenceID());
-        ou.studyDbId(Utilities.getExternalReference(ou.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.STUDIES))
-                              .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                              .getReferenceID());
-        ou.trialDbId(Utilities.getExternalReference(ou.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.TRIALS))
-                                 .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                                 .getReferenceID());
-        ou.programDbId(Utilities.getExternalReference(ou.getExternalReferences(), Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.PROGRAMS))
-                                   .orElseThrow(() -> new IllegalStateException("No BI external reference found"))
-                                   .getReferenceID());
-        if (ou.getAdditionalInfo().has(BrAPIAdditionalInfoFields.GERMPLASM_UUID)) {
-            ou.setGermplasmDbId(ou.getAdditionalInfo()
-                                  .get(BrAPIAdditionalInfoFields.GERMPLASM_UUID)
-                                  .getAsString());
-        }
-
-        //TODO update locationDbId
     }
 }
