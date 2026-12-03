@@ -90,9 +90,6 @@ public class BrAPIProgramsController {
             } catch (ApiException e) {
                 log.info(e.getMessage(), e);
                 return HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR, String.format("Error retrieving programs: [%s]", e.getMessage()));
-            } catch (Exception ex) {
-                // Runtime exception HttpServerException can occur as well in programService.getBrAPIProgramDbId()
-
             }
         }
 
