@@ -165,6 +165,33 @@ public class SampleSubmissionService {
         return submissionDAO.getByProgramId(program.getId());
     }
 
+    /**
+     * Gets the names of the sample submissions whose samples reference any of the given observation units.
+     * @param program the program the submissions belong to
+     * @param observationUnitDbIds BrAPI observation unit DbIds
+     * @return sorted submission names, or an empty list if no samples reference the observation units
+     * @exception ApiException if a BrAPI call fails
+     */
+    public List<String> getSubmissionNamesByObservationUnitDbIds(Program program, List<String> observationUnitDbIds) throws ApiException {
+        List<BrAPISample> samples = sampleDAO.readSamplesByObservationUnitDbIds(program, observationUnitDbIds);
+        if (samples.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        String submissionXrefSource = Utilities.generateReferenceSource(referenceSource, ExternalReferenceSource.PLATE_SUBMISSIONS);
+        Set<String> submissionIds = samples.stream()
+                .map(sample -> Utilities.getExternalReference(sample.getExternalReferences(), submissionXrefSource))
+                .filter(Optional::isPresent)
+                .map(xref -> xref.get().getReferenceId())
+                .collect(Collectors.toSet());
+
+        return submissionDAO.getByProgramId(program.getId()).stream()
+                .filter(submission -> submissionIds.contains(submission.getId().toString()))
+                .map(SampleSubmission::getName)
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
     private List<SampleSubmission> populateSubmissions(Program program, List<SampleSubmission> submissions) throws ApiException {
         List<String> submissionIds = submissions.stream().map(s -> s.getId().toString()).collect(Collectors.toList());
         List<BrAPIPlate> plates = plateDAO.readPlatesBySubmissionIds(program, submissionIds);
