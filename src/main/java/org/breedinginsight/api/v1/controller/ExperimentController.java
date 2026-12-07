@@ -45,6 +45,10 @@ import java.util.stream.Collectors;
 @Controller
 @Secured(SecurityRule.IS_AUTHENTICATED)
 public class ExperimentController {
+
+    public static final String DELETE_SAMPLE_SUBMISSION_NOT_ALLOWED_ERROR_MESSAGE =
+            "This experiment can not be deleted because it is related to sample submission(s): %s";
+
     private final BrAPITrialService experimentService;
     private final ProgramService programService;
     private final ExperimentalCollaboratorService experimentalCollaboratorService;
@@ -355,6 +359,12 @@ public class ExperimentController {
             Optional<Program> program = programService.getById(programId);
             if(program.isEmpty()) {
                 return HttpResponse.notFound();
+            }
+            // Block deletion if any sample submission references this experiment's observation units.
+            List<String> submissionNames = experimentService.getSampleSubmissionNamesForExperiment(program.get(), experimentId);
+            if (!submissionNames.isEmpty()) {
+                return HttpResponse.notAllowed()
+                        .body(String.format(DELETE_SAMPLE_SUBMISSION_NOT_ALLOWED_ERROR_MESSAGE, String.join(", ", submissionNames)));
             }
             int observationCount = experimentService.deleteExperiment(program.get(), experimentId, hard);
             if (observationCount > 0 && hard) {

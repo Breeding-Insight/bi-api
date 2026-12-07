@@ -32,6 +32,7 @@ import org.breedinginsight.model.DownloadFile;
 import org.breedinginsight.model.Program;
 import org.breedinginsight.model.delta.DeltaEntityFactory;
 import org.breedinginsight.services.exceptions.DoesNotExistException;
+import org.breedinginsight.services.SampleSubmissionService;
 import org.breedinginsight.services.TraitService;
 import org.breedinginsight.services.lock.DistributedLockService;
 import org.breedinginsight.utilities.FileUtil;
@@ -81,6 +82,7 @@ class BrAPITrialServiceUnitTest {
     private final DatasetService datasetService = mock(DatasetService.class);
     private final DeltaEntityFactory deltaEntityFactory = mock(DeltaEntityFactory.class);
     private final BrAPIObservationLevelService observationLevelService = mock(BrAPIObservationLevelService.class);
+    private final SampleSubmissionService sampleSubmissionService = mock(SampleSubmissionService.class);
 
     private BrAPITrialService service;
     private Program program;
@@ -107,7 +109,8 @@ class BrAPITrialServiceUnitTest {
                 lockService,
                 datasetService,
                 deltaEntityFactory,
-                observationLevelService
+                observationLevelService,
+                sampleSubmissionService
         );
 
         program = new Program();

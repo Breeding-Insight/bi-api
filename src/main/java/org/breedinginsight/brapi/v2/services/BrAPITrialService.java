@@ -18,6 +18,7 @@ import org.brapi.v2.model.core.response.BrAPIListsSingleResponse;
 import org.brapi.v2.model.core.response.BrAPITrialListResponse;
 import org.brapi.v2.model.germ.BrAPIGermplasm;
 import org.brapi.v2.model.pheno.*;
+import org.brapi.v2.model.pheno.request.BrAPIObservationUnitSearchRequest;
 import org.breedinginsight.api.model.v1.request.SubEntityDatasetRequest;
 import org.breedinginsight.brapi.v2.constants.BrAPIAdditionalInfoFields;
 import org.breedinginsight.brapi.v2.dao.*;
@@ -33,6 +34,7 @@ import org.breedinginsight.dao.db.enums.DataType;
 import org.breedinginsight.model.*;
 import org.breedinginsight.model.delta.DeltaEntityFactory;
 import org.breedinginsight.model.delta.Experiment;
+import org.breedinginsight.services.SampleSubmissionService;
 import org.breedinginsight.services.TraitService;
 import org.breedinginsight.services.exceptions.AlreadyExistsException;
 import org.breedinginsight.services.exceptions.CreationBusyException;
@@ -83,6 +85,7 @@ public class BrAPITrialService {
     private final DatasetService datasetService;
     private final DeltaEntityFactory deltaEntityFactory;
     private final BrAPIObservationLevelService observationLevelService;
+    private final SampleSubmissionService sampleSubmissionService;
 
     @Inject
     public BrAPITrialService(@Property(name = "brapi.server.reference-source") String referenceSource,
@@ -100,7 +103,8 @@ public class BrAPITrialService {
                              DistributedLockService lockService,
                              DatasetService datasetService,
                              DeltaEntityFactory deltaEntityFactory,
-                             BrAPIObservationLevelService observationLevelService) {
+                             BrAPIObservationLevelService observationLevelService,
+                             SampleSubmissionService sampleSubmissionService) {
 
         this.referenceSource = referenceSource;
         this.trialDAO = trialDAO;
@@ -118,6 +122,7 @@ public class BrAPITrialService {
         this.datasetService = datasetService;
         this.deltaEntityFactory = deltaEntityFactory;
         this.observationLevelService = observationLevelService;
+        this.sampleSubmissionService = sampleSubmissionService;
     }
 
     public BrAPITrialListResponse searchTrials(Program program,
@@ -779,6 +784,28 @@ public class BrAPITrialService {
         }
 
         return experiments.get(0);
+    }
+
+    /**
+     * Gets the names of the sample submissions that reference any observation unit in the experiment.
+     * @param program the program the experiment belongs to
+     * @param experimentId the experiment's UUID
+     * @return sorted submission names, or an empty list if no sample submissions reference the experiment
+     * @exception ApiException with code 404 if the experiment is not found, or if a BrAPI call fails
+     */
+    public List<String> getSampleSubmissionNamesForExperiment(Program program, UUID experimentId) throws ApiException {
+        List<BrAPITrial> trials = trialDAO.getTrialsByExperimentIds(List.of(experimentId), program);
+        if (trials.isEmpty()) {
+            throw new ApiException(404, "Experiment with UUID " + experimentId + " not found");
+        }
+
+        BrAPIObservationUnitSearchRequest ouSearchRequest = new BrAPIObservationUnitSearchRequest()
+                .trialDbIds(List.of(trials.get(0).getTrialDbId()));
+        List<String> ouDbIds = ouDAO.searchBrapiObservationUnits(ouSearchRequest, program).stream()
+                .map(BrAPIObservationUnit::getObservationUnitDbId)
+                .collect(Collectors.toList());
+
+        return sampleSubmissionService.getSubmissionNamesByObservationUnitDbIds(program, ouDbIds);
     }
 
     public int deleteExperiment(Program program, UUID experimentId, boolean hard) throws ApiException {

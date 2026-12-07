@@ -100,6 +100,17 @@ public class BrAPISampleDAO {
         return brAPIDAOUtil.search(samplesApi::searchSamplesPost, samplesApi::searchSamplesSearchResultsDbIdGet, searchRequest);
     }
 
+    public List<BrAPISample> readSamplesByObservationUnitDbIds(Program program, List<String> observationUnitDbIds) throws ApiException {
+        if(observationUnitDbIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        BrAPISampleSearchRequest searchRequest = new BrAPISampleSearchRequest().observationUnitDbIds(observationUnitDbIds);
+
+        SamplesApi samplesApi = brAPIEndpointProvider.get(programDAO.getSampleClient(program.getId()), SamplesApi.class);
+        return brAPIDAOUtil.search(samplesApi::searchSamplesPost, samplesApi::searchSamplesSearchResultsDbIdGet, searchRequest);
+    }
+
     /**
      * Deletes all samples specified in the brapi server
      * @param program

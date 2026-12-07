@@ -18,18 +18,24 @@ import org.apache.commons.lang3.StringUtils;
 import org.brapi.v2.model.BrAPIExternalReference;
 import org.brapi.v2.model.core.BrAPIStudy;
 import org.brapi.v2.model.core.BrAPITrial;
+import org.brapi.v2.model.geno.BrAPISample;
 import org.brapi.v2.model.germ.BrAPIGermplasm;
+import org.brapi.v2.model.pheno.BrAPIObservationUnit;
 import org.breedinginsight.BrAPITest;
 import org.breedinginsight.TestUtils;
 import org.breedinginsight.api.auth.AuthenticatedUser;
 import org.breedinginsight.api.model.v1.request.ProgramRequest;
 import org.breedinginsight.api.model.v1.request.SpeciesRequest;
+import org.breedinginsight.brapi.v2.constants.BrAPIAdditionalInfoFields;
 import org.breedinginsight.brapi.v2.dao.BrAPIGermplasmDAO;
+import org.breedinginsight.brapi.v2.dao.BrAPIObservationUnitDAO;
 import org.breedinginsight.brapi.v2.dao.BrAPIStudyDAO;
 import org.breedinginsight.brapi.v2.services.BrAPITrialService;
 import org.breedinginsight.brapps.importer.ImportTestUtils;
 import org.breedinginsight.brapps.importer.model.exports.FileType;
 import org.breedinginsight.brapps.importer.model.imports.experimentObservation.ExperimentObservation;
+import org.breedinginsight.brapps.importer.model.imports.sample.SampleSubmissionImport;
+import org.breedinginsight.brapps.importer.services.ExternalReferenceSource;
 import org.breedinginsight.dao.db.enums.DataType;
 import org.breedinginsight.dao.db.tables.daos.RoleDao;
 import org.breedinginsight.dao.db.tables.pojos.ProgramUserRoleEntity;
@@ -47,6 +53,7 @@ import org.breedinginsight.services.parsers.experiment.ExperimentFileColumns;
 import org.breedinginsight.services.writers.CSVWriter;
 import org.breedinginsight.utilities.DatasetUtil;
 import org.breedinginsight.utilities.FileUtil;
+import org.breedinginsight.utilities.Utilities;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -67,6 +74,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import static io.micronaut.http.HttpRequest.*;
+import static org.breedinginsight.api.v1.controller.ExperimentController.DELETE_SAMPLE_SUBMISSION_NOT_ALLOWED_ERROR_MESSAGE;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -107,6 +115,8 @@ public class ExperimentControllerIntegrationTest extends BrAPITest {
     private BrAPITrialService brAPITrialService;
     @Inject
     private BrAPIStudyDAO brAPIStudyDAO;
+    @Inject
+    private BrAPIObservationUnitDAO observationUnitDAO;
 
     @Inject
     @Client("/${micronaut.bi.api.version}")
@@ -996,6 +1006,124 @@ public class ExperimentControllerIntegrationTest extends BrAPITest {
 
         JsonArray remainingTrials = getProgramTrials(deleteProgram.getId().toString());
         assertEquals(1, remainingTrials.size());
+    }
+
+    /**
+     * An experiment can't be deleted while any sample submission references its observation units,
+     * and can be deleted once all of those submissions are removed.
+     */
+    @Test
+    @SneakyThrows
+    public void deleteExperimentBlockedBySampleSubmissions() {
+        Program deleteProgram = createSeededProgram("Delete Experiment Samples");
+        String deleteExperimentTitle = "Delete Experiment Samples " + UUID.randomUUID();
+        String trialDbId = uploadExperimentWithoutObs(deleteProgram, deleteExperimentTitle, "Plot");
+
+        List<String> ouDbIds = observationUnitDAO.getObservationUnitsForTrialDbId(deleteProgram.getId(), trialDbId)
+                .stream()
+                .map(BrAPIObservationUnit::getObservationUnitDbId)
+                .sorted()
+                .collect(Collectors.toList());
+        assertEquals(2, ouDbIds.size());
+
+        // Each submission references one observation unit in the experiment.
+        String submissionAName = "Submission A " + UUID.randomUUID();
+        String submissionBName = "Submission B " + UUID.randomUUID();
+        String submissionAId = uploadSampleSubmission(deleteProgram, submissionAName, ouDbIds.get(0));
+        String submissionBId = uploadSampleSubmission(deleteProgram, submissionBName, ouDbIds.get(1));
+
+        // Scenario 1: deletion is blocked and the experiment is unchanged.
+        assertDeleteExperimentBlocked(deleteProgram, trialDbId, submissionAName + ", " + submissionBName);
+
+        // A single remaining submission is enough to keep blocking deletion.
+        deleteSampleSubmission(deleteProgram, submissionAId);
+        assertDeleteExperimentBlocked(deleteProgram, trialDbId, submissionBName);
+
+        // Scenario 2: once all referencing submissions are deleted, the experiment can be deleted.
+        deleteSampleSubmission(deleteProgram, submissionBId);
+        HttpResponse<String> deleteResponse = client.exchange(
+                DELETE(String.format("/programs/%s/experiments/%s?hard=true", deleteProgram.getId(), trialDbId))
+                        .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+        ).blockingFirst();
+        assertEquals(HttpStatus.NO_CONTENT, deleteResponse.getStatus());
+        assertEquals(0, getProgramTrials(deleteProgram.getId().toString()).size());
+    }
+
+    private void assertDeleteExperimentBlocked(Program targetProgram, String trialDbId, String expectedSubmissionNames) {
+        Flowable<HttpResponse<String>> deleteCall = client.exchange(
+                DELETE(String.format("/programs/%s/experiments/%s?hard=true", targetProgram.getId(), trialDbId))
+                        .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+        );
+        HttpClientResponseException e = Assertions.assertThrows(HttpClientResponseException.class, deleteCall::blockingFirst);
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, e.getStatus());
+        assertEquals(
+                String.format(DELETE_SAMPLE_SUBMISSION_NOT_ALLOWED_ERROR_MESSAGE, expectedSubmissionNames),
+                e.getResponse().getBody(String.class).orElse(null)
+        );
+
+        // The experiment and its studies were not deleted.
+        assertEquals(1, getProgramTrials(targetProgram.getId().toString()).size());
+        assertEquals(2, getProgramStudies(targetProgram.getId().toString()).size());
+    }
+
+    private String uploadSampleSubmission(Program targetProgram, String submissionName, String obsUnitDbId) throws Exception {
+        HttpResponse<String> mappingResponse = client.exchange(
+                GET("/import/mappings?importName=SampleImport").cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+        ).blockingFirst();
+        String sampleMappingId = JsonParser.parseString(Objects.requireNonNull(mappingResponse.body())).getAsJsonObject()
+                .getAsJsonObject("result")
+                .getAsJsonArray("data")
+                .get(0).getAsJsonObject().get("id").getAsString();
+
+        Map<String, Object> row = new HashMap<>();
+        row.put(SampleSubmissionImport.Columns.PLATE_ID, "plate_1");
+        row.put(SampleSubmissionImport.Columns.ROW, "A");
+        row.put(SampleSubmissionImport.Columns.COLUMN, 1);
+        row.put(SampleSubmissionImport.Columns.ORGANISM, "TEST");
+        row.put(SampleSubmissionImport.Columns.SPECIES, "TEST");
+        row.put(SampleSubmissionImport.Columns.OBS_UNIT_ID, obsUnitDbId);
+        row.put(SampleSubmissionImport.Columns.TISSUE, "TEST");
+
+        List<Column> sampleColumns = new ArrayList<>();
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.PLATE_ID).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.ROW).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.COLUMN).dataType(Column.ColumnDataType.INTEGER).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.ORGANISM).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.SPECIES).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.GERMPLASM_NAME).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.GERMPLASM_GID).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.OBS_UNIT_ID).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.TISSUE).dataType(Column.ColumnDataType.STRING).build());
+        sampleColumns.add(Column.builder().value(SampleSubmissionImport.Columns.COMMENTS).dataType(Column.ColumnDataType.STRING).build());
+
+        File file = File.createTempFile("test", ".csv");
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write(CSVWriter.writeToCSV(sampleColumns, List.of(row)).toByteArray());
+        }
+
+        JsonObject importResult = new ImportTestUtils().uploadAndFetch(
+                file,
+                Map.of(BrAPIAdditionalInfoFields.SUBMISSION_NAME, submissionName),
+                true,
+                client,
+                targetProgram,
+                sampleMappingId);
+
+        // The submission id is the PLATE_SUBMISSIONS external reference on the imported sample.
+        JsonObject previewRow = importResult.getAsJsonObject("preview").getAsJsonArray("rows").get(0).getAsJsonObject();
+        BrAPISample sample = new Gson().fromJson(previewRow.getAsJsonObject("sample").getAsJsonObject("brAPIObject"), BrAPISample.class);
+        return Utilities.getExternalReference(sample.getExternalReferences(),
+                        Utilities.generateReferenceSource(BRAPI_REFERENCE_SOURCE, ExternalReferenceSource.PLATE_SUBMISSIONS))
+                .orElseThrow()
+                .getReferenceId();
+    }
+
+    private void deleteSampleSubmission(Program targetProgram, String submissionId) {
+        HttpResponse<String> response = client.exchange(
+                DELETE(String.format("/programs/%s/submissions/%s", targetProgram.getId(), submissionId))
+                        .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+        ).blockingFirst();
+        assertEquals(HttpStatus.OK, response.getStatus());
     }
 
     private List<Map<String, Object>> buildObservedRows(String title) {
