@@ -154,17 +154,9 @@ public class ProgramService {
             throw new UnprocessableEntityException(String.join(" .", keyErrors));
         }
 
-        String brapiUrl = programRequest.getBrapiUrl();
-
-        // if specified, check if brapi url is supported
-        if (!StringUtils.isBlank(brapiUrl)) {
-            if (!dao.brapiUrlSupported(brapiUrl)) {
-                throw new UnprocessableEntityException("Unsupported BrAPI URL");
-            }
-            // need to refresh client url for brapi program creation below
-            brAPIClientProvider.setCoreClient(brapiUrl);
-            brAPIClientProvider.setPhenoClient(brapiUrl);
-            brAPIClientProvider.setGenoClient(brapiUrl);
+        // Custom BrAPI URLs are not allowed; all programs use the configured BrAPI server
+        if (!StringUtils.isBlank(programRequest.getBrapiUrl())) {
+            throw new UnprocessableEntityException("BrAPI URL cannot be specified");
         }
 
         Program program = dsl.transactionResult(configuration -> {
@@ -192,7 +184,6 @@ public class ProgramService {
                     .abbreviation(programRequest.getAbbreviation())
                     .objective(programRequest.getObjective())
                     .documentationUrl(programRequest.getDocumentationUrl())
-                    .brapiUrl(brapiUrl)
                     .key(programRequest.getKey())
                     .germplasmSequence(germplasm_sequence_name)
                     .expSequence( exp_sequence_name )
@@ -232,6 +223,11 @@ public class ProgramService {
         ProgramEntity programEntity = dao.fetchOneById(programId);
         if (programEntity == null){
             throw new DoesNotExistException("Program does not exist");
+        }
+
+        // Custom BrAPI URLs are not allowed; all programs use the configured BrAPI server
+        if (!StringUtils.isBlank(programRequest.getBrapiUrl())) {
+            throw new UnprocessableEntityException("BrAPI URL cannot be specified");
         }
 
         // Check that our species exists

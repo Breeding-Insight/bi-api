@@ -27,12 +27,9 @@ import org.brapi.client.v2.BrAPIClient;
 import org.brapi.client.v2.model.exceptions.ApiException;
 import org.brapi.client.v2.model.queryParams.core.ProgramQueryParams;
 import org.brapi.client.v2.modules.core.ProgramsApi;
-import org.brapi.client.v2.modules.core.ServerInfoApi;
 import org.brapi.v2.model.BrAPIExternalReference;
-import org.brapi.v2.model.BrAPIWSMIMEDataTypes;
 import org.brapi.v2.model.core.BrAPIProgram;
 import org.brapi.v2.model.core.response.BrAPIProgramListResponse;
-import org.brapi.v2.model.core.response.BrAPIServerInfoResponse;
 import org.breedinginsight.dao.db.tables.BiUserTable;
 import org.breedinginsight.dao.db.tables.daos.ProgramDao;
 import org.breedinginsight.dao.db.tables.pojos.ProgramEntity;
@@ -40,12 +37,10 @@ import org.breedinginsight.daos.ProgramDAO;
 import org.breedinginsight.model.User;
 import org.breedinginsight.model.*;
 import org.breedinginsight.services.brapi.BrAPIClientProvider;
-import org.breedinginsight.services.brapi.BrAPIClientType;
 import org.breedinginsight.services.brapi.BrAPIEndpointProvider;
 import org.breedinginsight.services.brapi.BrAPIProvider;
 import org.breedinginsight.utilities.Utilities;
 import org.jooq.*;
-import org.jooq.tools.StringUtils;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -231,19 +226,10 @@ public class ProgramDAOImpl extends ProgramDao implements ProgramDAO {
 
     @Override
     public ProgramBrAPIEndpoints getProgramBrAPIEndpoints(UUID programId) {
-        ProgramEntity programEntity = fetchOneById(programId);
-
+        // Always use the configured BrAPI server; any stored program brapi_url is ignored
         String coreUrl = defaultBrAPICoreUrl;
         String genoUrl = defaultBrAPIGenoUrl;
         String phenoUrl = defaultBrAPIPhenoUrl;
-
-        // only storing one program brapi url for now so set all to that one
-        if (!StringUtils.isBlank(programEntity.getBrapiUrl())) {
-            String brapiUrl = programEntity.getBrapiUrl();
-            coreUrl = brapiUrl;
-            genoUrl = brapiUrl;
-            phenoUrl = brapiUrl;
-        }
 
         return ProgramBrAPIEndpoints.builder()
                 .coreUrl(Optional.of(coreUrl))
@@ -260,22 +246,6 @@ public class ProgramDAOImpl extends ProgramDao implements ProgramDAO {
     @Override
     public List<ProgramEntity> fetchById(UUID... values) {
         return fetch(PROGRAM.ID, values);
-    }
-
-    @Override
-    public boolean brapiUrlSupported(String brapiUrl) {
-        boolean supported = true;
-        brAPIClientProvider.setBrapiClient(brapiUrl);
-        ServerInfoApi serverInfoAPI = brAPIProvider.getServerInfoAPI(BrAPIClientType.BRAPI);
-
-        // for now just check for 200 response, in future we could check actual required endpoints
-        try {
-            ApiResponse<BrAPIServerInfoResponse> response = serverInfoAPI.serverinfoGet(BrAPIWSMIMEDataTypes.APPLICATION_JSON);
-        } catch (ApiException e) {
-            log.error(Utilities.generateApiExceptionLogMessage(e));
-            supported = false;
-        }
-        return supported;
     }
 
     @Override
@@ -377,8 +347,7 @@ public class ProgramDAOImpl extends ProgramDao implements ProgramDAO {
 
     @Override
     public BrAPIClient getCoreClient(UUID programId) {
-        Program program = get(programId).get(0);
-        String brapiUrl = !program.getBrapiUrl().equals(SYSTEM_DEFAULT) ? program.getBrapiUrl() : defaultBrAPICoreUrl;
+        String brapiUrl = defaultBrAPICoreUrl;
         BrAPIClient client = new BrAPIClient(brapiUrl);
         initializeHttpClient(client);
         return client;
@@ -386,8 +355,7 @@ public class ProgramDAOImpl extends ProgramDao implements ProgramDAO {
 
     @Override
     public BrAPIClient getPhenoClient(UUID programId) {
-        Program program = get(programId).get(0);
-        String brapiUrl = !program.getBrapiUrl().equals(SYSTEM_DEFAULT) ? program.getBrapiUrl() : defaultBrAPIPhenoUrl;
+        String brapiUrl = defaultBrAPIPhenoUrl;
         BrAPIClient client = new BrAPIClient(brapiUrl);
         initializeHttpClient(client);
         return client;

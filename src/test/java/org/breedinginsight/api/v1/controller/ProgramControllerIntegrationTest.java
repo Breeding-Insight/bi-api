@@ -669,6 +669,55 @@ public class ProgramControllerIntegrationTest extends BrAPITest {
     }
 
     @Test
+    public void putProgramsBrapiUrlRejected() {
+        SpeciesRequest speciesRequest = SpeciesRequest.builder()
+                .id(validSpecies.getId())
+                .build();
+
+        ProgramRequest request = ProgramRequest.builder()
+                .name("Test program")
+                .species(speciesRequest)
+                .brapiUrl("http://www.notabrapiserver.com")
+                .build();
+
+        Flowable<HttpResponse<String>> call = client.exchange(
+                PUT(String.format("/programs/%s", validProgram.getId()), gson.toJson(request))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+        );
+
+        HttpClientResponseException e = Assertions.assertThrows(HttpClientResponseException.class, () -> {
+            HttpResponse<String> response = call.blockingFirst();
+        });
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, e.getStatus());
+    }
+
+    @Test
+    public void storedCustomBrapiUrlIsIgnored() {
+        // Simulate an old program that still has a custom URL saved in the DB
+        dsl.execute("UPDATE program SET brapi_url = 'http://www.notabrapiserver.com' WHERE id = ?", otherProgram.getId());
+        try {
+            // Read goes to the configured BrAPI server
+            Flowable<HttpResponse<String>> readCall = client.exchange(
+                    GET(String.format("/programs/%s/brapi/v2/seasons", otherProgram.getId()))
+                            .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+            );
+            assertEquals(HttpStatus.OK, readCall.blockingFirst().getStatus());
+
+            // Write goes to the configured BrAPI server
+            String season = "[{\"seasonName\":\"BI3168 Test\",\"year\":2025}]";
+            Flowable<HttpResponse<String>> writeCall = client.exchange(
+                    POST(String.format("/programs/%s/brapi/v2/seasons", otherProgram.getId()), season)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
+            );
+            assertEquals(HttpStatus.OK, writeCall.blockingFirst().getStatus());
+        } finally {
+            dsl.execute("UPDATE program SET brapi_url = NULL WHERE id = ?", otherProgram.getId());
+        }
+    }
+
+    @Test
     public void putProgramsMissingSpecies() {
 
         ProgramRequest invalidProgramRequest = ProgramRequest.builder()
@@ -2199,8 +2248,7 @@ public class ProgramControllerIntegrationTest extends BrAPITest {
         assertEquals(HttpStatus.OK, response.getStatus());
 
         JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("result");
-        String brapiUrl = result.get("brapiUrl").getAsString();
-        assertEquals(brapiUrl,"System Default", "Wrong brapiUrl");
+        assertFalse(result.has("brapiUrl"), "brapiUrl should not be returned");
     }
 
     @Test
