@@ -38,6 +38,8 @@ import org.breedinginsight.services.exceptions.DoesNotExistException;
 
 import javax.inject.Inject;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -222,18 +224,25 @@ public class BrAPIV2Controller {
     private HttpUrl getUrl(UUID programId, String path, HttpRequest<?> request) {
         var programBrAPIBaseUrl = getProgramBrAPIBaseUrl(programId);
 
-        var requestUrl = HttpUrl.parse(programBrAPIBaseUrl + "/" + path).newBuilder();
-
-        request.getParameters()
+        // Encode query params after a fixed "?" so user input can't change the host
+        String query = request.getParameters()
                 .asMap()
                 .entrySet()
                 .stream()
                 .filter(param -> !param.getKey()
                         .equals("programId"))
-                .forEach(param -> param.getValue()
-                        .forEach(val -> requestUrl.addQueryParameter(param.getKey(), val)));
+                .flatMap(param -> param.getValue()
+                        .stream()
+                        .map(val -> URLEncoder.encode(param.getKey(), StandardCharsets.UTF_8)
+                                + "=" + URLEncoder.encode(val, StandardCharsets.UTF_8)))
+                .collect(Collectors.joining("&"));
 
-        return requestUrl.build();
+        String url = programBrAPIBaseUrl + "/" + path;
+        if (!query.isEmpty()) {
+            url = url + "?" + query;
+        }
+
+        return HttpUrl.parse(url);
     }
 
     private String getProgramBrAPIBaseUrl(UUID programId) {
