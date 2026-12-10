@@ -84,7 +84,7 @@ public class UserController {
     @Get("/users/{userId}")
     @Produces(MediaType.APPLICATION_JSON)
     @AddMetadata
-    @Secured(SecurityRule.IS_AUTHENTICATED)
+    @Secured("SYSTEM ADMINISTRATOR")
     public HttpResponse<Response<User>> users(@PathVariable UUID userId) {
 
         Optional<User> user = userService.getById(userId);
@@ -100,7 +100,7 @@ public class UserController {
 
     @Get("/users{?queryParams*}")
     @Produces(MediaType.APPLICATION_JSON)
-    @Secured(SecurityRule.IS_AUTHENTICATED)
+    @Secured("SYSTEM ADMINISTRATOR")
     public HttpResponse<Response<DataResponse<User>>> users(
             @QueryValue @QueryValid(using = UserQueryMapper.class) @Valid QueryParams queryParams
     ) {
