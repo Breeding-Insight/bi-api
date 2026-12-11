@@ -834,7 +834,7 @@ public class UserControllerIntegrationTest extends DatabaseTest {
     public void getUsersInactiveProgramsNotReturned() {
 
         Flowable<HttpResponse<String>> call = client.exchange(
-                GET("/users").cookie(new NettyCookie("phylo-token", "other-registered-user")), String.class
+                GET("/users").cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
         );
 
         HttpResponse<String> response = call.blockingFirst();
@@ -863,7 +863,7 @@ public class UserControllerIntegrationTest extends DatabaseTest {
     public void getUserInactiveProgramsNotReturned() {
 
         Flowable<HttpResponse<String>> call = client.exchange(
-                GET("/users/" + otherTestUser.getId().toString()).cookie(new NettyCookie("phylo-token", "other-registered-user")), String.class
+                GET("/users/" + otherTestUser.getId().toString()).cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
         );
 
         HttpResponse<String> response = call.blockingFirst();
