@@ -26,7 +26,7 @@ jobs:
       - name: Commit version.properties
         run: |
           git config --local user.email "bidevteam@cornell.edu"
-          git config --local user.name "rob-ouser-bi"
+          git config --local user.name "bi-automation"
           git add src/main/resources/version.properties
           git commit -m "[autocommit] bumping build number"
       - name: Push changes
