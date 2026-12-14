@@ -273,7 +273,7 @@ public class SampleSubmissionService {
             Map<String, Object> row = new HashMap<>();
             row.put(SampleSubmissionImport.Columns.GERMPLASM_NAME, sample.getAdditionalInfo().get(BrAPIAdditionalInfoFields.GERMPLASM_NAME).getAsString());
             row.put(SampleSubmissionImport.Columns.GERMPLASM_GID, sample.getAdditionalInfo().get(BrAPIAdditionalInfoFields.GID).getAsString());
-            row.put(SampleSubmissionImport.Columns.OBS_UNIT_ID, sample.getAdditionalInfo().has(BrAPIAdditionalInfoFields.OBS_UNIT_ID) ? sample.getAdditionalInfo().get(BrAPIAdditionalInfoFields.OBS_UNIT_ID).getAsString() : "");
+            row.put(SampleSubmissionImport.Columns.OBS_UNIT_ID, sample.getObservationUnitDbId() != null ? sample.getObservationUnitDbId() : "");
             row.put(COLUMN_SAMPLE_NAME, sample.getSampleName());
             row.put(SampleSubmissionImport.Columns.PLATE_ID, sample.getPlateName());
             row.put(SampleSubmissionImport.Columns.ROW, sample.getRow());
@@ -490,7 +490,6 @@ public class SampleSubmissionService {
 
     /**
      * Deletes BrAPI plates and submission objects as well as sample submission record in bidb
-     * We do not currently cache plates or samples so don't need to worry about that
      * @param submissionId sample submission UUID to delete
      * @return result describing whether the submission was deleted or why deletion was rejected
      * @exception ApiException if a BrAPI call fails

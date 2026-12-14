@@ -24,6 +24,7 @@ import io.micronaut.http.annotation.*;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
 import lombok.extern.slf4j.Slf4j;
+import org.brapi.client.v2.model.exceptions.ApiException;
 import org.brapi.v2.model.BrAPIIndexPagination;
 import org.brapi.v2.model.BrAPIMetadata;
 import org.brapi.v2.model.core.BrAPIProgram;
@@ -33,7 +34,6 @@ import org.brapi.v2.model.core.response.BrAPIProgramSingleResponse;
 import org.breedinginsight.api.auth.ProgramSecured;
 import org.breedinginsight.api.auth.ProgramSecuredRoleGroup;
 import org.breedinginsight.api.auth.SecurityService;
-import org.breedinginsight.api.model.v1.response.DataResponse;
 import org.breedinginsight.brapi.v1.controller.BrapiVersion;
 import org.breedinginsight.model.Program;
 import org.breedinginsight.services.ProgramService;
@@ -82,17 +82,28 @@ public class BrAPIProgramsController {
         Optional<String> programDbIdOptional = Optional.ofNullable(programDbId);
         Optional<String> programNameOptional = Optional.ofNullable(programName);
 
-        List<BrAPIProgram> programs = programService.getAll(securityService.getUser()).stream().filter(program -> {
+        List<Program> programs = programService.getAll(securityService.getUser());
+
+        for (Program program : programs) {
+            try {
+                program.setBrapiProgram(new BrAPIProgram().programDbId(programService.getBrAPIProgramDbId(program.getId())));
+            } catch (ApiException e) {
+                log.info(e.getMessage(), e);
+                return HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR, String.format("Error retrieving programs: [%s]", e.getMessage()));
+            }
+        }
+
+        List<BrAPIProgram> brapiPrograms = programs.stream().filter(program -> {
             boolean matches = abbreviationOptional.map(abbr -> abbr.equals(program.getKey())).orElse(true);
-            matches = matches && programDbIdOptional.map(id -> id.equals(program.getId().toString())).orElse(true);
+            matches = matches && programDbIdOptional.map(id -> id.equals(program.getBrapiProgram().getProgramDbId())).orElse(true);
             return matches && programNameOptional.map(name -> name.equals(program.getName())).orElse(true);
         }).map(this::convertToBrAPI).collect(Collectors.toList());
 
         return HttpResponse.ok(new BrAPIProgramListResponse().metadata(new BrAPIMetadata().pagination(new BrAPIIndexPagination().currentPage(0)
                                                                                                                                 .totalPages(1)
-                                                                                                                                .totalCount(programs.size())
-                                                                                                                                .pageSize(programs.size())))
-                                                             .result(new BrAPIProgramListResponseResult().data(programs)));
+                                                                                                                                .totalCount(brapiPrograms.size())
+                                                                                                                                .pageSize(brapiPrograms.size())))
+                                                             .result(new BrAPIProgramListResponseResult().data(brapiPrograms)));
     }
 
     @Post(BrapiVersion.BRAPI_V2 + "/programs")
@@ -140,35 +151,35 @@ public class BrAPIProgramsController {
     @Produces(MediaType.APPLICATION_JSON)
     @ProgramSecured(roleGroups = {ProgramSecuredRoleGroup.PROGRAM_SCOPED_ROLES})
     public HttpResponse<BrAPIProgramListResponse> programsGet(@PathVariable("programId") UUID programId,
-                                    @QueryValue("abbreviation") Optional<String> abbreviation,
-                                    @QueryValue("programType") Optional<String> programType,
-                                    @QueryValue("commonCropName") Optional<String> commonCropName,
-                                    @QueryValue("programDbId") Optional<String> programDbId,
-                                    @QueryValue("programName") Optional<String> programName,
-                                    @QueryValue("externalReferenceID") Optional<String> externalReferenceID,
-                                    @QueryValue("externalReferenceId") Optional<String> externalReferenceId,
-                                    @QueryValue("externalReferenceSource") Optional<String> externalReferenceSource,
-                                    @QueryValue("page") Optional<Integer> page,
-                                    @QueryValue("pageSize") Optional<Integer> pageSize) {
+                                                              @QueryValue("abbreviation") Optional<String> abbreviation,
+                                                              @QueryValue("programType") Optional<String> programType,
+                                                              @QueryValue("commonCropName") Optional<String> commonCropName,
+                                                              @QueryValue("programDbId") Optional<String> programDbId,
+                                                              @QueryValue("programName") Optional<String> programName,
+                                                              @QueryValue("externalReferenceID") Optional<String> externalReferenceID,
+                                                              @QueryValue("externalReferenceId") Optional<String> externalReferenceId,
+                                                              @QueryValue("externalReferenceSource") Optional<String> externalReferenceSource,
+                                                              @QueryValue("page") Optional<Integer> page,
+                                                              @QueryValue("pageSize") Optional<Integer> pageSize) {
 
         //If programId supplied, check if program exists
         if (programId != null) {
             Optional<Program> optProgram = programService.getById(programId);
-            if (optProgram.isEmpty()) {
+            if (optProgram.isEmpty() || optProgram.get().getBrapiProgram() == null) {
                 return HttpResponse.status(HttpStatus.NOT_FOUND, "Program not found");
             }
 
-        List<BrAPIProgram> programs = optProgram.stream().filter(program -> {
-            boolean matches = abbreviation.map(abbr -> abbr.equals(program.getKey())).orElse(true);
-            matches = matches && programDbId.map(id -> id.equals(program.getId().toString())).orElse(true);
-            return matches && programName.map(name -> name.equals(program.getName())).orElse(true);
-        }).map(this::convertToBrAPI).collect(Collectors.toList());
+            List<BrAPIProgram> programs = optProgram.stream().filter(program -> {
+                boolean matches = abbreviation.map(abbr -> abbr.equals(program.getKey())).orElse(true);
+                matches = matches && programDbId.map(id -> id.equals(program.getBrapiProgram().getProgramDbId())).orElse(true);
+                return matches && programName.map(name -> name.equals(program.getName())).orElse(true);
+            }).map(this::convertToBrAPI).collect(Collectors.toList());
 
-        return HttpResponse.ok(new BrAPIProgramListResponse().metadata(new BrAPIMetadata().pagination(new BrAPIIndexPagination().currentPage(0)
-                                                                                                                                .totalPages(1)
-                                                                                                                                .totalCount(programs.size())
-                                                                                                                                .pageSize(programs.size())))
-                                                             .result(new BrAPIProgramListResponseResult().data(programs)));
+            return HttpResponse.ok(new BrAPIProgramListResponse().metadata(new BrAPIMetadata().pagination(new BrAPIIndexPagination().currentPage(0)
+                            .totalPages(1)
+                            .totalCount(programs.size())
+                            .pageSize(programs.size())))
+                    .result(new BrAPIProgramListResponseResult().data(programs)));
         } else {
             return HttpResponse.status(HttpStatus.NOT_FOUND, "Program not found");
         }
@@ -181,12 +192,13 @@ public class BrAPIProgramsController {
         return HttpResponse.notFound();
     }
 
-    @Get("/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/programs/{programDbId}")
+    @Get("/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/programs/{brapiProgramDbId}")
     @ProgramSecured(roleGroups = {ProgramSecuredRoleGroup.PROGRAM_SCOPED_ROLES})
-    public HttpResponse<BrAPIProgramSingleResponse> programsProgramDbIdGet(@PathVariable("programId") UUID programId, @PathVariable("programDbId") String programDbId) {
-        Optional<BrAPIProgram> program = programService.getById(programId)
+    public HttpResponse<BrAPIProgramSingleResponse> programsProgramDbIdGet(@PathVariable("programId") UUID biProgramId,
+                                                                           @PathVariable("brapiProgramDbId") String brapiProgramDbId) {
+        Optional<BrAPIProgram> program = programService.getById(biProgramId)
                                                        .stream()
-                                                       .filter(p -> programDbId.equals(programId.toString()))
+                                                       .filter(p -> p.getBrapiProgram() != null && brapiProgramDbId.equals(p.getBrapiProgram().getProgramDbId()))
                                                        .map(this::convertToBrAPI)
                                                        .findFirst();
 
@@ -203,7 +215,8 @@ public class BrAPIProgramsController {
 
     private BrAPIProgram convertToBrAPI(Program program) {
         return new BrAPIProgram().programName(program.getName())
-                                 .programDbId(program.getId().toString())
+                                 // Assumes brapiProgram is always set with the BrAPI programDbId
+                                 .programDbId(program.getBrapiProgram().getProgramDbId())
                                  .abbreviation(program.getKey())
                                  .commonCropName(program.getSpecies().getCommonName());
     }
