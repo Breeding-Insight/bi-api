@@ -30,7 +30,7 @@ jobs:
           git add src/main/resources/version.properties
           git commit -m "[autocommit] bumping build number"
       - name: Push changes
-        run: git push origin HEAD:${GITHUB_REF_NAME}
+        run: git push origin HEAD:${GITHUB_REF_NAME} --force
 
   docker:
     needs: version
