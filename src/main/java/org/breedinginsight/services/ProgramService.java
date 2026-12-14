@@ -18,7 +18,6 @@
 package org.breedinginsight.services;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.brapi.v2.model.core.BrAPIProgram;
 import org.breedinginsight.api.auth.AuthenticatedUser;
 import org.breedinginsight.api.auth.SecurityService;
@@ -154,11 +153,6 @@ public class ProgramService {
             throw new UnprocessableEntityException(String.join(" .", keyErrors));
         }
 
-        // Custom BrAPI URLs are not allowed; all programs use the configured BrAPI server
-        if (!StringUtils.isBlank(programRequest.getBrapiUrl())) {
-            throw new UnprocessableEntityException("BrAPI URL cannot be specified");
-        }
-
         Program program = dsl.transactionResult(configuration -> {
 
             // Create germplasm sequence
@@ -223,11 +217,6 @@ public class ProgramService {
         ProgramEntity programEntity = dao.fetchOneById(programId);
         if (programEntity == null){
             throw new DoesNotExistException("Program does not exist");
-        }
-
-        // Custom BrAPI URLs are not allowed; all programs use the configured BrAPI server
-        if (!StringUtils.isBlank(programRequest.getBrapiUrl())) {
-            throw new UnprocessableEntityException("BrAPI URL cannot be specified");
         }
 
         // Check that our species exists

@@ -544,30 +544,34 @@ public class ProgramControllerIntegrationTest extends BrAPITest {
     }
 
     @Test
-    public void postProgramsUnsupportedBrapiUrl() {
+    public void postProgramsBrapiUrlIgnored() {
 
         SpeciesRequest speciesRequest = SpeciesRequest.builder()
                 .id(validSpecies.getId())
                 .build();
 
-        ProgramRequest validRequest = ProgramRequest.builder()
-                .name("invalidBrAPITestProgram")
+        ProgramRequest request = ProgramRequest.builder()
+                .name("brapiUrlIgnoredTestProgram")
                 .species(speciesRequest)
-                .brapiUrl("http://www.notabrapiserver.com")
                 .key("INVBR")
                 .build();
 
+        JsonObject requestJson = gson.toJsonTree(request).getAsJsonObject();
+        requestJson.addProperty("brapiUrl", "http://www.notabrapiserver.com");
+
         Flowable<HttpResponse<String>> call = client.exchange(
-                POST("/programs", gson.toJson(validRequest))
+                POST("/programs", gson.toJson(requestJson))
                         .contentType(MediaType.APPLICATION_JSON)
                         .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
         );
 
-        HttpClientResponseException e = Assertions.assertThrows(HttpClientResponseException.class, () -> {
-            HttpResponse<String> response = call.blockingFirst();
-        });
+        HttpResponse<String> response = call.blockingFirst();
+        assertEquals(HttpStatus.OK, response.getStatus());
 
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, e.getStatus());
+        JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("result");
+        assertFalse(result.has("brapiUrl"), "brapiUrl should not be returned");
+        ProgramEntity createdProgram = programDao.fetchById(UUID.fromString(result.get("id").getAsString())).get(0);
+        assertNull(createdProgram.getBrapiUrl(), "brapi_url should not be stored");
     }
 
     @Test
@@ -669,27 +673,35 @@ public class ProgramControllerIntegrationTest extends BrAPITest {
     }
 
     @Test
-    public void putProgramsBrapiUrlRejected() {
+    public void putProgramsBrapiUrlIgnored() {
         SpeciesRequest speciesRequest = SpeciesRequest.builder()
                 .id(validSpecies.getId())
                 .build();
 
         ProgramRequest request = ProgramRequest.builder()
-                .name("Test program")
+                .name(validProgram.getName())
+                .abbreviation(validProgram.getAbbreviation())
+                .documentationUrl(validProgram.getDocumentationUrl())
+                .objective(validProgram.getObjective())
                 .species(speciesRequest)
-                .brapiUrl("http://www.notabrapiserver.com")
                 .build();
 
+        JsonObject requestJson = gson.toJsonTree(request).getAsJsonObject();
+        requestJson.addProperty("brapiUrl", "http://www.notabrapiserver.com");
+
         Flowable<HttpResponse<String>> call = client.exchange(
-                PUT(String.format("/programs/%s", validProgram.getId()), gson.toJson(request))
+                PUT(String.format("/programs/%s", validProgram.getId()), gson.toJson(requestJson))
                         .contentType(MediaType.APPLICATION_JSON)
                         .cookie(new NettyCookie("phylo-token", "test-registered-user")), String.class
         );
 
-        HttpClientResponseException e = Assertions.assertThrows(HttpClientResponseException.class, () -> {
-            HttpResponse<String> response = call.blockingFirst();
-        });
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, e.getStatus());
+        HttpResponse<String> response = call.blockingFirst();
+        assertEquals(HttpStatus.OK, response.getStatus());
+
+        JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("result");
+        assertFalse(result.has("brapiUrl"), "brapiUrl should not be returned");
+        ProgramEntity updatedProgram = programDao.fetchById(validProgram.getId()).get(0);
+        assertNull(updatedProgram.getBrapiUrl(), "brapi_url should not be stored");
     }
 
     @Test
