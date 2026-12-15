@@ -38,7 +38,6 @@ public class ProgramQueryMapper extends AbstractQueryMapper {
                 Map.entry("objective", Program::getObjective),
                 Map.entry("documentationUrl", Program::getDocumentationUrl),
                 Map.entry("active", Program::getActive),
-                Map.entry("brapiUrl", Program::getBrapiUrl),
                 Map.entry("key", Program::getKey),
                 Map.entry("numUsers", Program::getNumUsers),
                 Map.entry("createdAt", Program::getCreatedAt),

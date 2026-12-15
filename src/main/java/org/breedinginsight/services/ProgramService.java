@@ -18,7 +18,6 @@
 package org.breedinginsight.services;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.brapi.v2.model.core.BrAPIProgram;
 import org.breedinginsight.api.auth.AuthenticatedUser;
 import org.breedinginsight.api.auth.SecurityService;
@@ -154,19 +153,6 @@ public class ProgramService {
             throw new UnprocessableEntityException(String.join(" .", keyErrors));
         }
 
-        String brapiUrl = programRequest.getBrapiUrl();
-
-        // if specified, check if brapi url is supported
-        if (!StringUtils.isBlank(brapiUrl)) {
-            if (!dao.brapiUrlSupported(brapiUrl)) {
-                throw new UnprocessableEntityException("Unsupported BrAPI URL");
-            }
-            // need to refresh client url for brapi program creation below
-            brAPIClientProvider.setCoreClient(brapiUrl);
-            brAPIClientProvider.setPhenoClient(brapiUrl);
-            brAPIClientProvider.setGenoClient(brapiUrl);
-        }
-
         Program program = dsl.transactionResult(configuration -> {
 
             // Create germplasm sequence
@@ -192,7 +178,6 @@ public class ProgramService {
                     .abbreviation(programRequest.getAbbreviation())
                     .objective(programRequest.getObjective())
                     .documentationUrl(programRequest.getDocumentationUrl())
-                    .brapiUrl(brapiUrl)
                     .key(programRequest.getKey())
                     .germplasmSequence(germplasm_sequence_name)
                     .expSequence( exp_sequence_name )
