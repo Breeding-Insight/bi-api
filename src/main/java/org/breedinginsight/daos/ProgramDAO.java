@@ -51,8 +51,6 @@ public interface ProgramDAO extends DAO<ProgramRecord, ProgramEntity, UUID> {
 
     List<ProgramEntity> fetchById(UUID... values);
 
-    boolean brapiUrlSupported(String brapiUrl);
-
     BrAPIProgram getProgramBrAPI(Program program);
 
     void createProgramBrAPI(Program program);

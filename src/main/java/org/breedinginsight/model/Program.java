@@ -41,7 +41,7 @@ import static org.breedinginsight.dao.db.Tables.*;
 @NoArgsConstructor
 @Introspected
 @Jacksonized
-@JsonIgnoreProperties(value = { "createdBy", "updatedBy", "speciesId" })
+@JsonIgnoreProperties(value = { "createdBy", "updatedBy", "speciesId", "brapiUrl" })
 public class Program extends ProgramEntity {
 
     private SpeciesEntity species;

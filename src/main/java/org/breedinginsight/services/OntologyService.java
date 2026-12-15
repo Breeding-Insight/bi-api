@@ -132,7 +132,6 @@ public class OntologyService {
         for (Program candidate: allPrograms) {
 
             if (candidate.getSpecies().getId().equals(program.getSpecies().getId()) &&
-                candidate.getBrapiUrl().equals(program.getBrapiUrl()) &&
                 !candidate.getId().equals(program.getId())
             ) {
 
