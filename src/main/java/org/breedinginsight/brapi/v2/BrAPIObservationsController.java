@@ -33,18 +33,24 @@ import org.brapi.v2.model.BrAPIMetadata;
 import org.brapi.v2.model.BrAPIStatus;
 import org.brapi.v2.model.BrAPIWSMIMEDataTypes;
 import org.brapi.v2.model.core.BrAPIStudy;
+import org.brapi.v2.model.core.BrAPITrial;
 import org.brapi.v2.model.pheno.BrAPIObservation;
+import org.brapi.v2.model.pheno.BrAPIObservationUnit;
 import org.brapi.v2.model.pheno.response.*;
 import org.breedinginsight.api.auth.ProgramSecured;
 import org.breedinginsight.api.auth.ProgramSecuredRoleGroup;
 import org.breedinginsight.brapi.v1.controller.BrapiVersion;
+import org.breedinginsight.brapi.v2.dao.BrAPIGermplasmDAO;
 import org.breedinginsight.brapi.v2.dao.BrAPIObservationDAO;
+import org.breedinginsight.brapi.v2.dao.BrAPIObservationUnitDAO;
 import org.breedinginsight.brapi.v2.dao.BrAPIStudyDAO;
+import org.breedinginsight.brapi.v2.dao.BrAPITrialDAO;
 import org.breedinginsight.brapi.v2.model.request.query.ObservationQuery;
 import org.breedinginsight.daos.ProgramDAO;
 import org.breedinginsight.model.Program;
 import org.breedinginsight.services.ProgramService;
 import org.breedinginsight.services.brapi.BrAPIEndpointProvider;
+import org.breedinginsight.services.exceptions.DoesNotExistException;
 import org.breedinginsight.utilities.Utilities;
 
 
@@ -64,6 +70,9 @@ public class BrAPIObservationsController {
     private final BrAPIStudyDAO brAPIStudyDAO;
     private final BrAPIEndpointProvider brAPIEndpointProvider;
     private final BrAPIObservationDAO observationDAO;
+    private final BrAPITrialDAO trialDAO;
+    private final BrAPIObservationUnitDAO observationUnitDAO;
+    private final BrAPIGermplasmDAO germplasmDAO;
 
     @Inject
     public BrAPIObservationsController(ProgramService programService,
@@ -71,12 +80,18 @@ public class BrAPIObservationsController {
                                        ProgramDAO programDAO1,
                                        BrAPIStudyDAO brAPIStudyDAO,
                                        BrAPIEndpointProvider brAPIEndpointProvider,
-                                       BrAPIObservationDAO brAPIObservationDAO) {
+                                       BrAPIObservationDAO brAPIObservationDAO,
+                                       BrAPITrialDAO trialDAO,
+                                       BrAPIObservationUnitDAO observationUnitDAO,
+                                       BrAPIGermplasmDAO germplasmDAO) {
         this.programService = programService;
         this.programDAO = programDAO1;
         this.brAPIStudyDAO = brAPIStudyDAO;
         this.brAPIEndpointProvider = brAPIEndpointProvider;
         this.observationDAO = brAPIObservationDAO;
+        this.trialDAO = trialDAO;
+        this.observationUnitDAO = observationUnitDAO;
+        this.germplasmDAO = germplasmDAO;
     }
 
     @Get("/observations")
@@ -252,7 +267,15 @@ public class BrAPIObservationsController {
             return HttpResponse.notFound();
         }
 
+        // searchResultsDbId makes the BrAPI server ignore all other filters, including programDbId.
+        if (queryParams.getSearchResultsDbId() != null) {
+            return HttpResponse.status(HttpStatus.NOT_IMPLEMENTED, "searchResultsDbId is not supported");
+        }
+
         try {
+            // Always limit results to the program in the path, ignoring any client-supplied programDbId.
+            queryParams.setProgramDbId(program.get().getBrapiProgram().getProgramDbId());
+
             // Translate studyDbId if provided.
             if (queryParams.getStudyDbId() != null) {
                 Optional<BrAPIStudy> study = brAPIStudyDAO.getStudyByEnvironmentId(UUID.fromString(queryParams.getStudyDbId()), program.get());
@@ -261,12 +284,38 @@ public class BrAPIObservationsController {
                 }
                 queryParams.setStudyDbId(study.get().getStudyDbId());
             }
-            // TODO: Translate other DbIds if provided as well (but studyDbId is sufficient for Mr. Bean).
+            // TODO: Translate observationVariableDbId if provided as well.
+            // Translate trialDbId if provided.
+            if (queryParams.getTrialDbId() != null) {
+                Optional<BrAPITrial> trial = trialDAO.getTrialById(programId, UUID.fromString(queryParams.getTrialDbId()));
+                if (trial.isEmpty()) {
+                    return HttpResponse.notFound();
+                }
+                queryParams.setTrialDbId(trial.get().getTrialDbId());
+            }
+            // Translate observationUnitDbId if provided.
+            if (queryParams.getObservationUnitDbId() != null) {
+                List<BrAPIObservationUnit> observationUnits = observationUnitDAO.getObservationUnitsById(List.of(queryParams.getObservationUnitDbId()), program.get());
+                if (observationUnits.size() != 1) {
+                    return HttpResponse.notFound();
+                }
+                queryParams.setObservationUnitDbId(observationUnits.get(0).getObservationUnitDbId());
+            }
+            // Translate germplasmDbId if provided.
+            if (queryParams.getGermplasmDbId() != null) {
+                // GET /germplasm returns the BrAPI server's germplasmDbId, so accept that as well as the UUID.
+                if (germplasmDAO.getGermplasmsByDBID(List.of(queryParams.getGermplasmDbId()), programId).isEmpty()) {
+                    queryParams.setGermplasmDbId(germplasmDAO.getGermplasmByUUID(queryParams.getGermplasmDbId(), programId).getGermplasmDbId());
+                }
+            }
 
             ObservationsApi api = brAPIEndpointProvider.get(programDAO.getCoreClient(programId), ObservationsApi.class);
             ApiResponse<BrAPIObservationTableResponse> response = api.observationsTableGet(BrAPIWSMIMEDataTypes.APPLICATION_JSON, queryParams.toBrAPIQueryParams());
 
             return HttpResponse.ok(response.getBody());
+        } catch (DoesNotExistException | IllegalArgumentException e) {
+            log.warn("Couldn't find object", e);
+            return HttpResponse.notFound();
         } catch (InternalServerException e) {
             log.error(e.getMessage(), e);
             return HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR, "Error retrieving observations table");

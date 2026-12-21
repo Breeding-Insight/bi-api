@@ -48,6 +48,7 @@ import org.breedinginsight.daos.SpeciesDAO;
 import org.breedinginsight.daos.UserDAO;
 import org.breedinginsight.model.*;
 import org.breedinginsight.services.OntologyService;
+import org.breedinginsight.services.ProgramService;
 import org.breedinginsight.services.exceptions.ValidatorException;
 import org.breedinginsight.services.parsers.experiment.ExperimentFileColumns;
 import org.breedinginsight.services.writers.CSVWriter;
@@ -79,6 +80,13 @@ public class BrAPIObservationsControllerIntegrationTest extends BrAPITest {
     private final List<Map<String, Object>> rows = new ArrayList<>();
     private final List<Column> columns = ExperimentFileColumns.getOrderedColumns();
     private List<Trait> traits;
+    private String observationUnitId;
+    private String germplasmId;
+    private Program otherProgram;
+    private String otherExperimentId;
+    private String otherEnvId;
+    private String otherObservationUnitId;
+    private String otherGermplasmId;
 
     @Property(name = "brapi.server.reference-source")
     private String BRAPI_REFERENCE_SOURCE;
@@ -92,6 +100,8 @@ public class BrAPIObservationsControllerIntegrationTest extends BrAPITest {
     private OntologyService ontologyService;
     @Inject
     private BrAPIGermplasmDAO germplasmDAO;
+    @Inject
+    private ProgramService programService;
 
     @Inject
     @Client("/${micronaut.bi.api.version}")
@@ -202,6 +212,44 @@ public class BrAPIObservationsControllerIntegrationTest extends BrAPITest {
         // Add environmentIds.
         envIds.add(getEnvId(importResult, 0));
         envIds.add(getEnvId(importResult, 1));
+        observationUnitId = getPreviewId(importResult, "observationUnit");
+        germplasmId = germplasm.get(0).getExternalReferences().get(0).getReferenceID();
+
+        // Second program on the same BrAPI server, with its own germplasm, experiment and observations.
+        ProgramRequest otherProgramRequest = ProgramRequest.builder()
+                .name("Other Program")
+                .abbreviation("Other")
+                .documentationUrl("localhost:8080")
+                .objective("To test program scoping")
+                .species(speciesRequest)
+                .key("OTHER")
+                .build();
+        otherProgram = TestUtils.insertAndFetchTestProgram(gson, client, otherProgramRequest);
+        dsl.execute(securityFp.get("InsertProgramRolesBreeder"), testUser.getId().toString(), otherProgram.getId());
+        ontologyService.createTraits(otherProgram.getId(), createTraits(2), user, false);
+
+        List<BrAPIGermplasm> otherGermplasm = createGermplasm(1);
+        otherGermplasm.get(0).setGermplasmName("Germplasm 1 [OTHER-1]");
+        BrAPIExternalReference otherReference = new BrAPIExternalReference();
+        otherReference.setReferenceSource(String.format("%s/programs", BRAPI_REFERENCE_SOURCE));
+        otherReference.setReferenceID(otherProgram.getId().toString());
+        otherGermplasm.get(0).getExternalReferences().add(otherReference);
+        otherGermplasmId = otherGermplasm.get(0).getExternalReferences().get(0).getReferenceID();
+        germplasmDAO.createBrAPIGermplasm(otherGermplasm, otherProgram.getId(), null);
+
+        // Both programs use the same trait names, so the rows can be reused. The trait columns were already
+        // added to the file columns by the first import, so traits is null here.
+        JsonObject otherImportResult = importTestUtils.uploadAndFetchWorkflow(
+                writeDataToFile(rows, null),
+                null,
+                true,
+                client,
+                otherProgram,
+                mappingId,
+                newExperimentWorkflowId);
+        otherExperimentId = getPreviewId(otherImportResult, "trial");
+        otherEnvId = getEnvId(otherImportResult, 0);
+        otherObservationUnitId = getPreviewId(otherImportResult, "observationUnit");
     }
 
     @Test
@@ -270,6 +318,101 @@ public class BrAPIObservationsControllerIntegrationTest extends BrAPITest {
 
         HttpResponse<String> response = getCall.blockingFirst();
         assertEquals(HttpStatus.OK, response.getStatus());
+    }
+
+    @Test
+    public void testGetObsTableUnfilteredOnlyReturnsOwnProgram() {
+        // Each program has 2 environments * 2 traits = 4 observations.
+        Set<String> ouDbIds = getObsTableOUDbIds(program, "", 4);
+        Set<String> otherOuDbIds = getObsTableOUDbIds(otherProgram, "", 4);
+        assertTrue(Collections.disjoint(ouDbIds, otherOuDbIds), "Observations from another program were returned.");
+    }
+
+    @Test
+    public void testGetObsTableIgnoresClientProgramDbId() {
+        String otherProgramDbId = getBrAPIProgramDbId(otherProgram);
+        assertEquals(getObsTableOUDbIds(program, "", 4), getObsTableOUDbIds(program, "?programDbId=" + otherProgramDbId, 4));
+    }
+
+    @Test
+    public void testGetObsTableOwnIds() {
+        getObsTableOUDbIds(program, "?studyDbId=" + envIds.get(0), 2);
+        getObsTableOUDbIds(program, "?trialDbId=" + experimentId, 4);
+        getObsTableOUDbIds(program, "?observationUnitDbId=" + observationUnitId, 2);
+        getObsTableOUDbIds(program, "?germplasmDbId=" + germplasmId, 4);
+    }
+
+    @Test
+    public void testGetObsTableForeignIdsNotFound() {
+        checkObsTableError("?studyDbId=" + otherEnvId, HttpStatus.NOT_FOUND);
+        checkObsTableError("?trialDbId=" + otherExperimentId, HttpStatus.NOT_FOUND);
+        checkObsTableError("?observationUnitDbId=" + otherObservationUnitId, HttpStatus.NOT_FOUND);
+        checkObsTableError("?germplasmDbId=" + otherGermplasmId, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    public void testGetObsTableSearchResultsDbIdNotSupported() {
+        checkObsTableError("?searchResultsDbId=" + UUID.randomUUID(), HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Test
+    public void testGetObsTableGermplasmServerIds() throws Exception {
+        String ownDbId = germplasmDAO.getGermplasmByUUID(germplasmId, program.getId()).getGermplasmDbId();
+        String otherDbId = germplasmDAO.getGermplasmByUUID(otherGermplasmId, otherProgram.getId()).getGermplasmDbId();
+        getObsTableOUDbIds(program, "?germplasmDbId=" + ownDbId, 4);
+        checkObsTableError("?germplasmDbId=" + otherDbId, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    public void testGetObsTableMalformedIdsNotFound() {
+        checkObsTableError("?trialDbId=abc", HttpStatus.NOT_FOUND);
+        checkObsTableError("?studyDbId=abc", HttpStatus.NOT_FOUND);
+    }
+
+    private HttpResponse<String> getObsTable(Program requestProgram, String query) {
+        return client.exchange(
+                GET(String.format("/programs/%s/brapi/v2/observations/table%s", requestProgram.getId(), query))
+                        .bearerAuth("test-registered-user"), String.class
+        ).blockingFirst();
+    }
+
+    private Set<String> getObsTableOUDbIds(Program requestProgram, String query, int expectedRows) {
+        JsonObject result = gson.fromJson(getObsTable(requestProgram, query).body(), JsonObject.class).getAsJsonObject("result");
+        JsonArray data = result.getAsJsonArray("data");
+        assertEquals(expectedRows, data.size());
+
+        int ouIndex = -1;
+        JsonArray headerRow = result.getAsJsonArray("headerRow");
+        for (int i = 0; i < headerRow.size(); i++) {
+            if ("observationUnitDbId".equals(headerRow.get(i).getAsString())) {
+                ouIndex = i;
+            }
+        }
+        assertTrue(ouIndex >= 0, "observationUnitDbId column not found.");
+
+        Set<String> ouDbIds = new HashSet<>();
+        for (JsonElement row : data) {
+            ouDbIds.add(row.getAsJsonArray().get(ouIndex).getAsString());
+        }
+        return ouDbIds;
+    }
+
+    private void checkObsTableError(String query, HttpStatus expectedStatus) {
+        HttpClientResponseException e = Assertions.assertThrows(HttpClientResponseException.class, () -> getObsTable(program, query));
+        assertEquals(expectedStatus, e.getStatus());
+    }
+
+    private String getBrAPIProgramDbId(Program requestProgram) {
+        return programService.getById(requestProgram.getId()).orElseThrow(IllegalStateException::new).getBrapiProgram().getProgramDbId();
+    }
+
+    private String getPreviewId(JsonObject result, String objectName) {
+        return result
+                .get("preview").getAsJsonObject()
+                .get("rows").getAsJsonArray()
+                .get(0).getAsJsonObject()
+                .get(objectName).getAsJsonObject()
+                .get("id").getAsString();
     }
 
     @Test
