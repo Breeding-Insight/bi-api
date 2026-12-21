@@ -38,6 +38,7 @@ import org.breedinginsight.services.exceptions.DoesNotExistException;
 
 import javax.inject.Inject;
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -124,15 +125,11 @@ public class BrAPIV2Controller {
     }
 
     // Explicit match for /seasons GET endpoint, to allow Experimental Collaborator access.
-    @Get("/${micronaut.bi.api.version}/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/seasons{?queryParams}")
+    @Get("/${micronaut.bi.api.version}/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/seasons")
     @Produces(MediaType.APPLICATION_JSON)
     @ProgramSecured(roles = {ProgramSecuredRole.SYSTEM_ADMIN, ProgramSecuredRole.PROGRAM_ADMIN, ProgramSecuredRole.READ_ONLY, ProgramSecuredRole.EXPERIMENTAL_COLLABORATOR})
-    public HttpResponse<?> getSeasons(@PathVariable("programId") UUID programId, HttpRequest<String> request, @PathVariable Optional<String> queryParams) {
-        String path = "seasons";
-        if (queryParams.isPresent()) {
-            path = path + queryParams.get();
-        }
-        return executeRequest(path, programId, request, "GET");
+    public HttpResponse<?> getSeasons(@PathVariable("programId") UUID programId, HttpRequest<String> request) {
+        return executeRequest("seasons", programId, request, "GET");
     }
 
     @Get("/${micronaut.bi.api.version}/programs/{programId}" + BrapiVersion.BRAPI_V2 + "/{+path}")
@@ -220,20 +217,47 @@ public class BrAPIV2Controller {
     }
 
     private HttpUrl getUrl(UUID programId, String path, HttpRequest<?> request) {
-        var programBrAPIBaseUrl = getProgramBrAPIBaseUrl(programId);
+        HttpUrl base = HttpUrl.parse(getProgramBrAPIBaseUrl(programId));
+        if (base == null) {
+            log.error("Program: {} has invalid BrAPI URL config", programId);
+            throw new HttpStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "");
+        }
 
-        var requestUrl = HttpUrl.parse(programBrAPIBaseUrl + "/" + path).newBuilder();
+        if (path == null || path.isEmpty()) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Invalid BrAPI path");
+        }
 
-        request.getParameters()
-                .asMap()
-                .entrySet()
-                .stream()
-                .filter(param -> !param.getKey()
-                        .equals("programId"))
-                .forEach(param -> param.getValue()
-                        .forEach(val -> requestUrl.addQueryParameter(param.getKey(), val)));
+        HttpUrl.Builder builder = base.newBuilder();
+        String normalizedPath = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        for (String segment : normalizedPath.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment) || segment.contains("\\")) {
+                throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Invalid BrAPI path");
+            }
+            builder.addPathSegment(segment);
+        }
 
-        return requestUrl.build();
+        request.getParameters().asMap().forEach((name, values) -> {
+            if (!"programId".equals(name)) {
+                values.forEach(value -> builder.addQueryParameter(name, value));
+            }
+        });
+
+        URI target = builder.build().uri();
+        String basePath = base.encodedPath().endsWith("/") ? base.encodedPath() : base.encodedPath() + "/";
+
+        if (!base.scheme().equals(target.getScheme())
+                || !base.host().equals(target.getHost())
+                || base.uri().getPort() != target.getPort()
+                || target.getRawPath() == null
+                || !target.getRawPath().startsWith(basePath)) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Unexpected BrAPI destination");
+        }
+
+        HttpUrl targetUrl = HttpUrl.get(target);
+        if (targetUrl == null) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Invalid BrAPI request URL");
+        }
+        return targetUrl;
     }
 
     private String getProgramBrAPIBaseUrl(UUID programId) {
